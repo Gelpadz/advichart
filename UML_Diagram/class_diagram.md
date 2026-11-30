@@ -6,7 +6,8 @@ columns, ranks the best chart types, and can draw the top choice in one call.
 ```mermaid
 classDiagram
     class ColumnInfo {
-        -str _name
+        +KINDS tuple
+        -_name
         -str _kind
         -int _missing
         -int _unique
@@ -15,18 +16,21 @@ classDiagram
         +missing() int
         +unique() int
         +is_numeric() bool
-        +__repr__() str
-        +__eq__(other) bool
+        +#95;#95;repr#95;#95;() str
+        +#95;#95;eq#95;#95;(other) bool
+        +#95;#95;hash#95;#95;() int
     }
 
     class DataProfile {
         -DataFrame _df
         -list _columns
+        +data() DataFrame
         +columns() list
         +columns_of_kind(kind) list
         +summary() str
-        +__len__() int
-        +__repr__() str
+        -_describe(series)$ ColumnInfo
+        +#95;#95;len#95;#95;() int
+        +#95;#95;repr#95;#95;() str
     }
 
     class Recommendation {
@@ -34,18 +38,22 @@ classDiagram
         -list _columns
         -float _score
         -str _reason
+        -type _chart_class
         +chart_type() str
         +columns() list
         +score() float
         +reason() str
-        +__lt__(other) bool
-        +__eq__(other) bool
-        +__repr__() str
+        +chart_class() type
+        +#95;#95;lt#95;#95;(other) bool
+        +#95;#95;eq#95;#95;(other) bool
+        +#95;#95;hash#95;#95;() int
+        +#95;#95;repr#95;#95;() str
     }
 
     class ChartAdvisor {
         -DataProfile _profile
         -list _chart_classes
+        +profile() DataProfile
         +recommend(top_n) list
         +explain() str
         +auto_plot() BaseChart
@@ -56,30 +64,35 @@ classDiagram
         <<abstract>>
         -DataFrame _data
         -list _columns
-        #str _title
-        #Figure _figure
+        -str _title
+        -Figure _figure
         +title() str
         +draw()* None
+        +columns_for(profile)$ list
         +score(profile)$ float
         +save(path) None
         +show() None
-        +__repr__() str
+        +#95;#95;repr#95;#95;() str
     }
 
     class BarChart {
         +draw() None
+        +columns_for(profile)$ list
         +score(profile)$ float
     }
     class LineChart {
         +draw() None
+        +columns_for(profile)$ list
         +score(profile)$ float
     }
     class ScatterChart {
         +draw() None
+        +columns_for(profile)$ list
         +score(profile)$ float
     }
     class HistogramChart {
         +draw() None
+        +columns_for(profile)$ list
         +score(profile)$ float
     }
 
@@ -88,6 +101,7 @@ classDiagram
     ChartAdvisor ..> Recommendation : creates
     ChartAdvisor ..> BaseChart : builds
     Recommendation ..> BaseChart : points to
+    BaseChart ..> DataProfile : scores using
     BaseChart <|-- BarChart
     BaseChart <|-- LineChart
     BaseChart <|-- ScatterChart
