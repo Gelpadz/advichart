@@ -119,12 +119,11 @@ advichart/
 
 DS2C-G8
 
-ANAY, Raphy B.
-OBEDENCIO, Kearby D.
-OMANDAM, Athena Andrea
-PADERAN, Angelo T.
-RANCES, Dolly B.
-
+- ANAY, Raphy B.
+- OBEDENCIO, Kearby D.
+- OMANDAM, Athena Andrea
+- PADERAN, Angelo T.
+- RANCES, Dolly B.
 # License
 
 This project is licensed under the **MIT License**.
