@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import inspect
+import math
 
 import pandas as pd
 
@@ -52,14 +53,18 @@ class ChartAdvisor:
         Raises:
             ValueError: If ``top_n`` is not a positive integer.
         """
-        if not isinstance(top_n, int) or top_n < 1:
+        if isinstance(top_n, bool) or not isinstance(top_n, int) or top_n < 1:
             raise ValueError("top_n must be a positive integer")
         recs = []
         for chart_class in self._chart_classes:
-            score = chart_class.score(self._profile)
-            if score <= 0:
+            score = float(chart_class.score(self._profile))
+            if not math.isfinite(score) or not 0.0 <= score <= 1.0:
+                raise ValueError(f"{chart_class.__name__}.score() must return a finite value in [0, 1]")
+            if score == 0:
                 continue
-            names = chart_class.columns_for(self._profile)
+            names = list(chart_class.columns_for(self._profile))
+            if not names or len(set(names)) != len(names) or any(n not in self._profile.data.columns for n in names):
+                raise ValueError(f"{chart_class.__name__}.columns_for() returned invalid columns")
             recs.append(
                 Recommendation(
                     chart_type=self._label(chart_class),
