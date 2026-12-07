@@ -1,131 +1,122 @@
 # AdviChart
 
-**A Python chart advisor library for pandas DataFrames.**
+AdviChart is a chart advisor for pandas. Give it a DataFrame and it profiles
+the columns, ranks the best chart types, explains why, and can draw the top
+choice in one call.
 
-AdviChart is a Python library that analyzes pandas DataFrames, recommends suitable chart types, ranks them based on data suitability, and automatically generates the best chart.
-
-## Project Overview
-
-Choosing the right chart for a dataset can be challenging, especially when working with different types of data. AdviChart helps simplify this process by profiling DataFrame columns and recommending appropriate visualizations.
-
-It uses object-oriented programming principles to organize its chart classes and recommendation system.
-
-## Features
-
-- **Data Profiling** – Analyzes DataFrame columns and identifies numeric, categorical, and datetime data.
-- **Chart Recommendations** – Suggests suitable chart types based on the dataset.
-- **Chart Ranking** – Ranks recommendations using suitability scores.
-- **Automatic Visualization** – Generates the highest-ranked chart with one method call.
-- **Custom Chart Registration** – Allows users to register additional chart classes.
-
-## Supported Chart Types
-
-| Chart Type | Description |
-|---|---|
-| Bar Chart | Displays category counts or average values per category. |
-| Line Chart | Shows numeric values over time. |
-| Scatter Chart | Displays the relationship between two numeric columns. |
-| Histogram | Shows the distribution of numeric values. |
-
-## Requirements
-
-- Python
-- pandas
-- matplotlib
+Built for the OOP Final Project (Data Science, DS2).
 
 ## Installation
 
-Install the required dependencies:
-
 ```bash
-pip install pandas matplotlib
+pip install advichart
 ```
 
-To use AdviChart from a local copy of the repository, clone the repository and install it after the package setup files are added:
+Requires Python 3.9 or newer. pandas and matplotlib are installed automatically.
 
-```bash
-git clone https://github.com/Gelpadz/advichart.git
-cd advichart
-```
-
-## Basic Usage
-
-The following example demonstrates how AdviChart can be used with a pandas DataFrame.
+## Quick start
 
 ```python
 import pandas as pd
 from advichart import ChartAdvisor
 
-data = pd.DataFrame({
-    "Category": ["A", "B", "C", "A", "B"],
-    "Sales": [100, 200, 150, 120, 180]
+df = pd.DataFrame({
+    "date": pd.date_range("2026-01-01", periods=6, freq="MS"),
+    "region": ["N", "S", "E", "W", "N", "S"],
+    "sales": [10, 12, 9, 14, 11, 13],
 })
 
-advisor = ChartAdvisor(data)
-
-# Display the dataset profile
-print(advisor.profile.summary())
-
-# Get chart recommendations
-recommendations = advisor.recommend()
-
-for recommendation in recommendations:
-    print(recommendation)
-
-# Display an explanation of the recommendations
-print(advisor.explain())
-
-# Generate the best recommended chart
-chart = advisor.auto_plot()
-
-# Display the chart
-chart.show()
+advisor = ChartAdvisor(df)
+print(advisor.explain())           # ranked suggestions with reasons
+recs = advisor.recommend(top_n=2)  # list of Recommendation objects
+chart = advisor.auto_plot()        # draws the best chart
+chart.save("best_chart.png")
 ```
 
-# Main Components
+Example output of `explain()`:
 
-| Class | Description |
+```
+Chart ideas for DataProfile(rows=6, columns=3):
+1. line (0.95) - Line chart fits datetime 'date', numeric 'sales'.
+2. bar (0.90) - Bar chart fits categorical 'region', numeric 'sales'.
+3. histogram (0.70) - Histogram chart fits numeric 'sales'.
+```
+
+## One-line helper functions
+
+| Function | What it does |
 |---|---|
-| `ChartAdvisor` | Manages data profiling, chart recommendations, and automatic plotting. |
-| `DataProfile` | Analyzes the structure and characteristics of a DataFrame. |
-| `ColumnInfo` | Stores information about individual DataFrame columns. |
-| `Recommendation` | Represents a ranked chart recommendation. |
-| `BaseChart` | Abstract parent class for chart implementations. |
-| `BarChart` | Creates bar charts. |
-| `LineChart` | Creates line charts. |
-| `ScatterChart` | Creates scatter plots. |
-| `HistogramChart` | Creates histograms. |
+| `quick_advice(df)` | Returns the ranked suggestions as text |
+| `plot_best(df, path=None)` | Draws the best chart and optionally saves it |
+| `profile_table(df)` | Returns a DataFrame describing every column |
+| `missing_columns(df, threshold=0.0)` | Lists columns with missing values above a share |
 
-## Project Structure
+## Classes
 
-```text
+| Class | Role |
+|---|---|
+| `ColumnInfo` | Name, kind, missing and unique counts for one column |
+| `DataProfile` | Profiles a DataFrame (composed of `ColumnInfo` objects) |
+| `Recommendation` | A ranked suggestion; sortable by score |
+| `ChartAdvisor` | Owns a `DataProfile`, ranks charts, builds the best one |
+| `BaseChart` (abstract) | Interface: `draw()`, `score()`, `columns_for()`, `save()`, `show()` |
+| `BarChart`, `LineChart`, `ScatterChart`, `HistogramChart` | Concrete charts |
+
+OOP concepts used: encapsulation (private attributes with properties),
+inheritance (four charts extend `BaseChart`), polymorphism (each chart overrides
+`draw`, `score` and `columns_for`), dunder methods (`__repr__`, `__eq__`,
+`__hash__`, `__lt__`, `__len__`) and composition (`ChartAdvisor` owns a
+`DataProfile`, which contains `ColumnInfo` objects).
+
+## Add your own chart
+
+Subclass `BaseChart`, write `draw()`, `columns_for()` and `score()`, then register it:
+
+```python
+advisor.register_chart(MyChart)
+```
+
+`demo.py` shows a complete `PieChart` example.
+
+## Project structure
+
+```
 advichart/
-│
-├── UML_Diagram/
-│
 ├── advichart/
 │   ├── __init__.py
-│   ├── advisor.py
-│   ├── charts.py
-│   ├── profile.py
-│   └── recommendation.py
-│
-├── .gitignore
+│   ├── profile.py          # ColumnInfo, DataProfile
+│   ├── recommendation.py   # Recommendation
+│   ├── charts.py           # BaseChart and the four chart classes
+│   ├── advisor.py          # ChartAdvisor
+│   └── utils.py            # one-line helper functions
+├── tests/
+├── demo.py
+├── setup.py
+├── requirements.txt
 ├── LICENSE
 └── README.md
 ```
 
-# Contributors
+## Running the demo and tests
 
-DS2C-G8
+```bash
+python demo.py            # prints the ranking and saves advichart_demo.png
+pip install pytest
+python -m pytest          # 40 tests
+```
+
+## Contributors
+
+## Contributors
+
+**DS2C-G8**
 
 - ANAY, Raphy B.
 - OBEDENCIO, Kearby D.
 - OMANDAM, Athena Andrea
-- PADERAN, Angelo T.
+- PADERAN, Angelo T. (leader)
 - RANCES, Dolly B.
-# License
 
-This project is licensed under the **MIT License**.
+## License
 
-Copyright (c) 2026 Gelpadz.
+MIT. See the `LICENSE` file.
