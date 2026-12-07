@@ -73,13 +73,15 @@ def missing_columns(df: pd.DataFrame, threshold: float = 0.0) -> list:
         Column names, in DataFrame order.
 
     Raises:
-        ValueError: If ``threshold`` is not between 0 and 1.
+        TypeError: If ``df`` is not a DataFrame.
+        ValueError: If the threshold or DataFrame column labels are invalid.
     """
     if not 0.0 <= threshold <= 1.0:
         raise ValueError("threshold must be between 0 and 1")
+    profile = DataProfile(df)
     rows = len(df)
     if rows == 0:
         return []
     return [
-        c.name for c in DataProfile(df).columns if c.missing / rows > threshold
+        c.name for c in profile.columns if c.missing / rows > threshold
     ]
