@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from abc import ABC, abstractmethod
+from itertools import combinations, product
 from typing import Optional
 
 import matplotlib.pyplot as plt
@@ -14,14 +15,24 @@ from .profile import DataProfile
 MAX_CATEGORIES = 20
 
 
+def _usable_rows(data: pd.DataFrame, names: list) -> pd.DataFrame:
+    """Keep complete rows with finite real numeric values."""
+    df = data.loc[:, names].dropna()
+    for name in names:
+        if pd.api.types.is_numeric_dtype(df[name]) and not pd.api.types.is_bool_dtype(df[name]):
+            df = df.loc[~df[name].isin([float("inf"), float("-inf")])]
+    return df
+
+
 def _quality(profile: DataProfile, names: list) -> float:
-    """Return a 0-1 factor that shrinks as the used columns have more gaps."""
+    """Score zero for unusable data; otherwise penalize incomplete rows."""
     rows = len(profile.data)
     if rows == 0 or not names:
         return 0.0
-    info = {c.name: c for c in profile.columns}
-    worst_gap = max(info[n].missing / rows for n in names)
-    return 1.0 - 0.5 * worst_gap
+    usable = len(_usable_rows(profile.data, names))
+    if not usable:
+        return 0.0
+    return 0.5 + 0.5 * usable / rows
 
 
 class BaseChart(ABC):
@@ -46,7 +57,13 @@ class BaseChart(ABC):
         """Validate the inputs and store the data, columns and title."""
         if not isinstance(data, pd.DataFrame):
             raise TypeError("data must be a pandas DataFrame")
+        if not data.columns.is_unique:
+            raise ValueError("DataFrame column labels must be unique")
+        if isinstance(columns, (str, bytes)):
+            raise TypeError("columns must be a sequence of column labels, not a string")
         columns = list(columns)
+        if len(set(columns)) != len(columns):
+            raise ValueError("chart columns must be distinct")
         if not columns:
             raise ValueError("columns must not be empty")
         missing = [c for c in columns if c not in data.columns]
@@ -77,166 +94,3 @@ class BaseChart(ABC):
         """Return how well this chart fits ``profile`` (0 = not at all, 1 = ideal)."""
 
     def save(self, path: str) -> None:
-        """Draw the chart if needed and write it to ``path``."""
-        if self._figure is None:
-            self.draw()
-        self._figure.savefig(path, bbox_inches="tight")
-
-    def show(self) -> None:
-        """Draw the chart if needed and display it."""
-        if self._figure is None:
-            self.draw()
-        plt.show()
-
-    # -- helpers for subclasses ------------------------------------------
-    def _new_axes(self):
-        """Close any previous figure and return fresh matplotlib axes."""
-        if self._figure is not None:
-            plt.close(self._figure)
-        self._figure, ax = plt.subplots(figsize=(7, 4.5))
-        return ax
-
-    def _finish(self, ax) -> None:
-        """Apply the title and tidy the layout."""
-        ax.set_title(self._title)
-        self._figure.tight_layout()
-
-    def __repr__(self) -> str:
-        """Return an unambiguous text form of the chart."""
-        return f"{type(self).__name__}(columns={self._columns!r}, title={self._title!r})"
-
-
-class BarChart(BaseChart):
-    """Bar chart: category counts, or the mean of a numeric column per category."""
-
-    @staticmethod
-    def columns_for(profile: DataProfile) -> list:
-        """Pick one categorical column and, if present, the first numeric column."""
-        cats = [
-            c
-            for c in profile.columns_of_kind("categorical")
-            if 2 <= c.unique <= MAX_CATEGORIES
-        ]
-        if not cats:
-            return []
-        names = [cats[0].name]
-        nums = profile.columns_of_kind("numeric")
-        if nums:
-            names.append(nums[0].name)
-        return names
-
-    @staticmethod
-    def score(profile: DataProfile) -> float:
-        """Score high for a category plus a number, lower for a category alone."""
-        names = BarChart.columns_for(profile)
-        if not names:
-            return 0.0
-        base = 0.9 if len(names) == 2 else 0.55
-        return round(base * _quality(profile, names), 4)
-
-    def draw(self) -> None:
-        """Draw category counts, or the mean of the numeric column per category."""
-        df = self._data[self._columns].dropna()
-        cat = self._columns[0]
-        ax = self._new_axes()
-        if len(self._columns) == 2:
-            value = self._columns[1]
-            series = df.groupby(cat, observed=True)[value].mean()
-            ax.set_ylabel(f"Mean of {value}")
-        else:
-            series = df[cat].value_counts()
-            ax.set_ylabel("Count")
-        ax.bar([str(i) for i in series.index], series.to_numpy())
-        ax.set_xlabel(str(cat))
-        ax.tick_params(axis="x", rotation=30)
-        self._finish(ax)
-
-
-class LineChart(BaseChart):
-    """Line chart of a numeric column over a datetime column."""
-
-    @staticmethod
-    def columns_for(profile: DataProfile) -> list:
-        """Pick the first datetime column and the first numeric column."""
-        dates = profile.columns_of_kind("datetime")
-        nums = profile.columns_of_kind("numeric")
-        if dates and nums:
-            return [dates[0].name, nums[0].name]
-        return []
-
-    @staticmethod
-    def score(profile: DataProfile) -> float:
-        """Score high when a datetime and a numeric column both exist."""
-        names = LineChart.columns_for(profile)
-        if not names:
-            return 0.0
-        return round(0.95 * _quality(profile, names), 4)
-
-    def draw(self) -> None:
-        """Draw the numeric column over time, sorted by date."""
-        x, y = self._columns[0], self._columns[1]
-        df = self._data[[x, y]].dropna().sort_values(x)
-        ax = self._new_axes()
-        ax.plot(df[x], df[y])
-        ax.set_xlabel(str(x))
-        ax.set_ylabel(str(y))
-        ax.tick_params(axis="x", rotation=30)
-        self._finish(ax)
-
-
-class ScatterChart(BaseChart):
-    """Scatter plot of two numeric columns."""
-
-    @staticmethod
-    def columns_for(profile: DataProfile) -> list:
-        """Pick the first two numeric columns."""
-        nums = profile.columns_of_kind("numeric")
-        return [nums[0].name, nums[1].name] if len(nums) >= 2 else []
-
-    @staticmethod
-    def score(profile: DataProfile) -> float:
-        """Score high when at least two numeric columns exist."""
-        names = ScatterChart.columns_for(profile)
-        if not names:
-            return 0.0
-        return round(0.85 * _quality(profile, names), 4)
-
-    def draw(self) -> None:
-        """Draw one point per row, ignoring rows with gaps."""
-        x, y = self._columns[0], self._columns[1]
-        df = self._data[[x, y]].dropna()
-        ax = self._new_axes()
-        ax.scatter(df[x], df[y], alpha=0.7)
-        ax.set_xlabel(str(x))
-        ax.set_ylabel(str(y))
-        self._finish(ax)
-
-
-class HistogramChart(BaseChart):
-    """Histogram showing the distribution of one numeric column."""
-
-    @staticmethod
-    def columns_for(profile: DataProfile) -> list:
-        """Pick the first numeric column."""
-        nums = profile.columns_of_kind("numeric")
-        return [nums[0].name] if nums else []
-
-    @staticmethod
-    def score(profile: DataProfile) -> float:
-        """Score higher when it is the only numeric column."""
-        names = HistogramChart.columns_for(profile)
-        if not names:
-            return 0.0
-        only_one = len(profile.columns_of_kind("numeric")) == 1
-        base = 0.7 if only_one else 0.5
-        return round(base * _quality(profile, names), 4)
-
-    def draw(self) -> None:
-        """Draw the distribution of the numeric column."""
-        col = self._columns[0]
-        values = self._data[col].dropna()
-        ax = self._new_axes()
-        ax.hist(values, bins="auto", edgecolor="white")
-        ax.set_xlabel(str(col))
-        ax.set_ylabel("Frequency")
-        self._finish(ax)
