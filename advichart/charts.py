@@ -1,96 +1,129 @@
-"""Chart classes: an abstract BaseChart and four concrete subclasses."""
-
-from __future__ import annotations
-
-from abc import ABC, abstractmethod
-from itertools import combinations, product
-from typing import Optional
-
-import matplotlib.pyplot as plt
-import pandas as pd
-
-from .profile import DataProfile
-
-#: A categorical column with more distinct values than this is too crowded for a bar chart.
-MAX_CATEGORIES = 20
-
-
-def _usable_rows(data: pd.DataFrame, names: list) -> pd.DataFrame:
-    """Keep complete rows with finite real numeric values."""
-    df = data.loc[:, names].dropna()
-    for name in names:
-        if pd.api.types.is_numeric_dtype(df[name]) and not pd.api.types.is_bool_dtype(df[name]):
-            df = df.loc[~df[name].isin([float("inf"), float("-inf")])]
-    return df
-
-
-def _quality(profile: DataProfile, names: list) -> float:
-    """Score zero for unusable data; otherwise penalize incomplete rows."""
-    rows = len(profile.data)
-    if rows == 0 or not names:
-        return 0.0
-    usable = len(_usable_rows(profile.data, names))
-    if not usable:
-        return 0.0
-    return 0.5 + 0.5 * usable / rows
-
-
-class BaseChart(ABC):
-    """Abstract base class for every chart AdviChart can draw.
-
-    Subclasses implement :meth:`draw`, plus the static methods
-    :meth:`columns_for` and :meth:`score` that the advisor uses to rank them.
-
-    Args:
-        data: Source DataFrame.
-        columns: Names of the columns to plot.
-        title: Optional chart title; a default is generated when omitted.
-
-    Raises:
-        TypeError: If ``data`` is not a DataFrame.
-        ValueError: If ``columns`` is empty or names a missing column.
-    """
-
-    def __init__(
-        self, data: pd.DataFrame, columns: list, title: Optional[str] = None
-    ) -> None:
-        """Validate the inputs and store the data, columns and title."""
-        if not isinstance(data, pd.DataFrame):
-            raise TypeError("data must be a pandas DataFrame")
-        if not data.columns.is_unique:
-            raise ValueError("DataFrame column labels must be unique")
-        if isinstance(columns, (str, bytes)):
-            raise TypeError("columns must be a sequence of column labels, not a string")
-        columns = list(columns)
-        if len(set(columns)) != len(columns):
-            raise ValueError("chart columns must be distinct")
-        if not columns:
-            raise ValueError("columns must not be empty")
-        missing = [c for c in columns if c not in data.columns]
-        if missing:
-            raise ValueError(f"columns not found in data: {missing}")
-        self._data = data
-        self._columns = columns
-        self._title = title or " vs ".join(str(c) for c in columns)
-        self._figure = None
-
-    @property
-    def title(self) -> str:
-        """The chart title."""
-        return self._title
-
-    @abstractmethod
-    def draw(self) -> None:
-        """Render the chart into ``self._figure``."""
-
     @staticmethod
-    @abstractmethod
-    def columns_for(profile: DataProfile) -> list:
-        """Return the column names this chart would use, or ``[]`` if unsuitable."""
-
-    @staticmethod
-    @abstractmethod
     def score(profile: DataProfile) -> float:
-        """Return how well this chart fits ``profile`` (0 = not at all, 1 = ideal)."""
+        """Score high for a category plus a number, lower for a category alone."""
+        names = BarChart.columns_for(profile)
+        if not names:
+            return 0.0
+        base = 0.9 if len(names) == 2 else 0.55
+        return round(base * _quality(profile, names), 4)
 
-    def save(self, path: str) -> None:
+    def draw(self) -> None:
+        """Draw category counts, or the mean of the numeric column per category."""
+        kinds = ("categorical",) if len(self._columns) == 1 else ("categorical", "numeric")
+        df = self._plot_rows(kinds)
+        cat = self._columns[0]
+        ax = self._new_axes()
+        if len(self._columns) == 2:
+            value = self._columns[1]
+            series = df.groupby(cat, observed=True)[value].mean()
+            ax.set_ylabel(f"Mean of {value}")
+        else:
+            series = df[cat].value_counts()
+            ax.set_ylabel("Count")
+        positions = range(len(series))
+        ax.bar(positions, series.to_numpy(dtype=float))
+        ax.set_xticks(list(positions), labels=[str(i) for i in series.index])
+        ax.set_xlabel(str(cat))
+        ax.tick_params(axis="x", rotation=30)
+        self._finish(ax)
+
+
+class LineChart(BaseChart):
+    """Line chart of a numeric column over a datetime column."""
+
+    @staticmethod
+    def columns_for(profile: DataProfile) -> list:
+        """Pick the first usable datetime/numeric pair."""
+        dates = profile.columns_of_kind("datetime")
+        nums = profile.columns_of_kind("numeric")
+        for date, num in product(dates, nums):
+            names = [date.name, num.name]
+            if _quality(profile, names) > 0:
+                return names
+        return []
+
+    @staticmethod
+    def score(profile: DataProfile) -> float:
+        """Score high when a datetime and a numeric column both exist."""
+        names = LineChart.columns_for(profile)
+        if not names:
+            return 0.0
+        return round(0.95 * _quality(profile, names), 4)
+
+    def draw(self) -> None:
+        """Draw the numeric column over time, sorted by date."""
+        df = self._plot_rows(("datetime", "numeric"))
+        x, y = self._columns
+        df = df.sort_values(x)
+        ax = self._new_axes()
+        ax.plot(df[x], df[y].to_numpy(dtype=float), marker="o")
+        ax.set_xlabel(str(x))
+        ax.set_ylabel(str(y))
+        ax.tick_params(axis="x", rotation=30)
+        self._finish(ax)
+
+
+class ScatterChart(BaseChart):
+    """Scatter plot of two numeric columns."""
+
+    @staticmethod
+    def columns_for(profile: DataProfile) -> list:
+        """Pick the first numeric pair with usable rows."""
+        nums = profile.columns_of_kind("numeric")
+        for left, right in combinations(nums, 2):
+            names = [left.name, right.name]
+            if _quality(profile, names) > 0:
+                return names
+        return []
+
+    @staticmethod
+    def score(profile: DataProfile) -> float:
+        """Score high when at least two numeric columns exist."""
+        names = ScatterChart.columns_for(profile)
+        if not names:
+            return 0.0
+        return round(0.85 * _quality(profile, names), 4)
+
+    def draw(self) -> None:
+        """Draw one point per row, ignoring rows with gaps."""
+        df = self._plot_rows(("numeric", "numeric"))
+        x, y = self._columns
+        ax = self._new_axes()
+        ax.scatter(df[x].to_numpy(dtype=float), df[y].to_numpy(dtype=float), alpha=0.7)
+        ax.set_xlabel(str(x))
+        ax.set_ylabel(str(y))
+        self._finish(ax)
+
+
+class HistogramChart(BaseChart):
+    """Histogram showing the distribution of one numeric column."""
+
+    @staticmethod
+    def columns_for(profile: DataProfile) -> list:
+        """Pick the first numeric column with usable rows."""
+        nums = profile.columns_of_kind("numeric")
+        for num in nums:
+            if _quality(profile, [num.name]) > 0:
+                return [num.name]
+        return []
+
+    @staticmethod
+    def score(profile: DataProfile) -> float:
+        """Score higher when it is the only numeric column."""
+        names = HistogramChart.columns_for(profile)
+        if not names:
+            return 0.0
+        only_one = len(profile.columns_of_kind("numeric")) == 1
+        base = 0.7 if only_one else 0.5
+        return round(base * _quality(profile, names), 4)
+
+    def draw(self) -> None:
+        """Draw the distribution of the numeric column."""
+        df = self._plot_rows(("numeric",))
+        col = self._columns[0]
+        values = df[col].to_numpy(dtype=float)
+        ax = self._new_axes()
+        ax.hist(values, bins="auto", edgecolor="white")
+        ax.set_xlabel(str(col))
+        ax.set_ylabel("Frequency")
+
