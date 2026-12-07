@@ -1,48 +1,70 @@
-"""Demonstration of AdviChart.
-
-Run from the project folder:  python demo.py
-It asks AdviChart which chart suits three different tables,
-saves the winning chart of each as a PNG file, and prints the results.
-"""
+"""Demo: let AdviChart pick a chart for a small sales table."""
 
 import matplotlib
 
-matplotlib.use("Agg")  # save pictures without opening a window
+matplotlib.use("Agg")  # draw to files; remove this line to open windows
 
 import pandas as pd
 
-from advichart import ChartAdvisor
+from advichart import (
+    BaseChart,
+    ChartAdvisor,
+    DataProfile,
+    missing_columns,
+    profile_table,
+)
 
 
-def show(title, df, filename):
-    """Print the advisor's ranking for `df` and save the top chart."""
-    print(f"=== {title} ===")
+class PieChart(BaseChart):
+    """Custom chart: share of a numeric total per category (shows polymorphism)."""
+
+    @staticmethod
+    def columns_for(profile):
+        cats = [c for c in profile.columns_of_kind("categorical") if 2 <= c.unique <= 6]
+        nums = profile.columns_of_kind("numeric")
+        return [cats[0].name, nums[0].name] if cats and nums else []
+
+    @staticmethod
+    def score(profile):
+        return 0.8 if PieChart.columns_for(profile) else 0.0
+
+    def draw(self):
+        cat, value = self._columns
+        totals = self._data.groupby(cat, observed=True)[value].sum()
+        ax = self._new_axes()
+        ax.pie(totals, labels=[str(i) for i in totals.index], autopct="%1.0f%%")
+        self._finish(ax)
+
+
+def main():
+    df = pd.DataFrame(
+        {
+            "date": pd.date_range("2026-01-01", periods=8, freq="MS"),
+            "region": ["North", "South", "East", "West"] * 2,
+            "sales": [120, 95, 140, 110, 150, 100, 160, 125],
+            "units": [12, 9, 15, 11, 16, 10, 17, 13],
+        }
+    )
+
+    print(DataProfile(df).summary())
+    print()
+    print(profile_table(df))
+    print("Columns with gaps:", missing_columns(df))
+    print()
+
     advisor = ChartAdvisor(df)
-    print(advisor.profile.summary())
     print(advisor.explain())
+
+    advisor.register_chart(PieChart)
+    print()
+    print("After registering PieChart:")
+    for rec in advisor.recommend(top_n=5):
+        print(" ", rec)
+
     chart = advisor.auto_plot()
-    chart.save(filename)
-    print(f"Saved {filename} ({type(chart).__name__})\n")
+    chart.save("advichart_demo.png")
+    print(f"\nSaved {chart!r} to advichart_demo.png")
 
 
-# 1. Sales over time and by region: a line chart should win.
-sales = pd.DataFrame({
-    "month": pd.to_datetime(["2026-01-01", "2026-02-01", "2026-03-01", "2026-04-01"]),
-    "region": ["North", "South", "North", "South"],
-    "sales": [120, 150, 170, 210],
-    "cost": [80, 90, 100, 130],
-})
-show("Monthly sales", sales, "demo_sales.png")
-
-# 2. Student scores by section: a bar chart should win.
-scores = pd.DataFrame({
-    "section": ["DS2A", "DS2B", "DS2C", "DS2A", "DS2B", "DS2C"],
-    "score": [88, 92, 79, 85, 90, 83],
-})
-show("Scores by section", scores, "demo_scores.png")
-
-# 3. One column of numbers with a gap: a histogram should win.
-heights = pd.DataFrame({"height_cm": [150, 152, 155, 158, 160, 161, 163, 165, 170, None]})
-show("Heights (one value missing)", heights, "demo_heights.png")
-
-print("Done. Open the three PNG files to see the charts.")
+if __name__ == "__main__":
+    main()
