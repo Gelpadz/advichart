@@ -1,35 +1,3 @@
-"""Tests that check how the classes work together, end to end."""
-
-import matplotlib
-
-matplotlib.use("Agg")
-
-import numpy as np
-import pandas as pd
-import pytest
-
-from advichart import (
-    BarChart,
-    BaseChart,
-    ChartAdvisor,
-    DataProfile,
-    HistogramChart,
-    LineChart,
-    Recommendation,
-    ScatterChart,
-)
-
-
-def make_df(rows=30):
-    rng = np.random.default_rng(0)
-    return pd.DataFrame(
-        {
-            "day": pd.date_range("2026-01-01", periods=rows),
-            "team": ["A", "B", "C"] * (rows // 3),
-            "score": rng.normal(50, 10, rows),
-            "hours": rng.normal(5, 1, rows),
-        }
-    )
 
 
 def test_advisor_owns_profile_with_column_infos():
