@@ -25,7 +25,7 @@ pip install pandas matplotlib
 Clone the repository and install the package:
 
 ```bash
-git clone -b before-utils https://github.com/Gelpadz/advichart.git
+git clone -b new_main https://github.com/Gelpadz/advichart.git
 cd advichart
 pip install .
 ```
