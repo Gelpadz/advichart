@@ -92,6 +92,8 @@ class DataProfile:
             raise TypeError("DataProfile expects a pandas DataFrame")
         if df.shape[1] == 0:
             raise ValueError("DataFrame must have at least one column")
+        if not df.columns.is_unique:
+            raise ValueError("DataFrame column names must be unique")
         self._df = df
         self._columns = [self._describe(df[name]) for name in df.columns]
 
