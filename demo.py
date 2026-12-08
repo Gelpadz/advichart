@@ -1,41 +1,19 @@
-"""Demo: let AdviChart pick a chart for a small sales table."""
-
-import matplotlib
-
-matplotlib.use("Agg")  # draw to files; remove this line to open windows
-
-import pandas as pd
-
-from advichart import (
-    BaseChart,
-    ChartAdvisor,
-    DataProfile,
-    missing_columns,
-    profile_table,
-)
-
-
-class PieChart(BaseChart):
-    """Custom chart: share of a numeric total per category (shows polymorphism)."""
-
-    @staticmethod
-    def columns_for(profile):
-        """Select a category and finite, nonnegative values with a positive total."""
-        cats = [c for c in profile.columns_of_kind("categorical") if 2 <= c.unique <= 6]
-        nums = profile.columns_of_kind("numeric")
-        for cat in cats:
-            for num in nums:
-                df = profile.data[[cat.name, num.name]].dropna()
-                values = df[num.name]
-                if (not df.empty and not values.isin([float("inf"), float("-inf")]).any()
-                        and (values >= 0).all() and 0 < values.sum() < float("inf")):
+                if df.empty:
+                    continue
+                if values.isin([float("inf"), float("-inf")]).any():
+                    continue
+                if (values < 0).any():
+                    continue
+                if 0 < values.sum() < float("inf"):
                     return [cat.name, num.name]
         return []
 
     @staticmethod
     def score(profile):
         """Return 0.8 for suitable pie data and zero otherwise."""
-        return 0.8 if PieChart.columns_for(profile) else 0.0
+        if PieChart.columns_for(profile):
+            return 0.8
+        return 0.0
 
     def draw(self):
         """Draw the share of the total for each category."""
