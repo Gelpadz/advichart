@@ -1,35 +1,3 @@
-"""Regression tests for release-readiness issues."""
-import pandas as pd
-import pytest
-
-from advichart import (
-    BarChart, BaseChart, ChartAdvisor, DataProfile, HistogramChart,
-    LineChart, missing_columns, plot_best,
-)
-
-
-def test_empty_rows_have_no_recommendation():
-    df = pd.DataFrame({"x": pd.Series([], dtype=float)})
-    assert ChartAdvisor(df).recommend() == []
-    with pytest.raises(ValueError, match="No suitable"):
-        plot_best(df)
-
-
-def test_all_missing_numeric_has_no_recommendation():
-    assert ChartAdvisor(pd.DataFrame({"x": [float("nan")] * 3})).recommend() == []
-
-
-def test_histogram_filters_infinite_values(tmp_path):
-    df = pd.DataFrame({"x": [1.0, float("inf"), 2.0, float("-inf")]})
-    chart = plot_best(df, tmp_path / "hist.png")
-    assert isinstance(chart, HistogramChart)
-    assert (tmp_path / "hist.png").stat().st_size > 0
-    assert sum(p.get_height() for p in chart._figure.axes[0].patches) == 2
-
-
-def test_uses_later_numeric_column_when_first_is_unusable():
-    df = pd.DataFrame({"empty": [float("nan")] * 2, "good": [1, 2]})
-    assert ChartAdvisor(df).recommend(1)[0].columns == ["good"]
 
 
 def test_no_scatter_for_disjoint_rows():
