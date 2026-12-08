@@ -14,14 +14,24 @@ from .profile import DataProfile
 MAX_CATEGORIES = 20
 
 
+def _usable_rows(data, names):
+    """Remove rows with missing or infinite numeric values."""
+    df = data[names].dropna()
+    for name in names:
+        if pd.api.types.is_numeric_dtype(df[name]):
+            df = df[~df[name].isin([float("inf"), float("-inf")])]
+    return df
+
+
 def _quality(profile: DataProfile, names: list) -> float:
-    """Return a 0-1 factor that shrinks as the used columns have more gaps."""
+    """Lower the score for missing data and reject unusable columns."""
     rows = len(profile.data)
     if rows == 0 or not names:
         return 0.0
-    info = {c.name: c for c in profile.columns}
-    worst_gap = max(info[n].missing / rows for n in names)
-    return 1.0 - 0.5 * worst_gap
+    usable = len(_usable_rows(profile.data, names))
+    if usable == 0:
+        return 0.0
+    return 0.5 + 0.5 * usable / rows
 
 
 class BaseChart(ABC):
@@ -136,7 +146,7 @@ class BarChart(BaseChart):
 
     def draw(self) -> None:
         """Draw category counts, or the mean of the numeric column per category."""
-        df = self._data[self._columns].dropna()
+        df = _usable_rows(self._data, self._columns)
         cat = self._columns[0]
         ax = self._new_axes()
         if len(self._columns) == 2:
@@ -175,7 +185,7 @@ class LineChart(BaseChart):
     def draw(self) -> None:
         """Draw the numeric column over time, sorted by date."""
         x, y = self._columns[0], self._columns[1]
-        df = self._data[[x, y]].dropna().sort_values(x)
+        df = _usable_rows(self._data, [x, y]).sort_values(x)
         ax = self._new_axes()
         ax.plot(df[x], df[y])
         ax.set_xlabel(str(x))
@@ -204,7 +214,7 @@ class ScatterChart(BaseChart):
     def draw(self) -> None:
         """Draw one point per row, ignoring rows with gaps."""
         x, y = self._columns[0], self._columns[1]
-        df = self._data[[x, y]].dropna()
+        df = _usable_rows(self._data, [x, y])
         ax = self._new_axes()
         ax.scatter(df[x], df[y], alpha=0.7)
         ax.set_xlabel(str(x))
@@ -234,7 +244,7 @@ class HistogramChart(BaseChart):
     def draw(self) -> None:
         """Draw the distribution of the numeric column."""
         col = self._columns[0]
-        values = self._data[col].dropna()
+        values = _usable_rows(self._data, [col])[col].to_numpy(dtype=float)
         ax = self._new_axes()
         ax.hist(values, bins="auto", edgecolor="white")
         ax.set_xlabel(str(col))
