@@ -52,7 +52,7 @@ class ChartAdvisor:
         Raises:
             ValueError: If ``top_n`` is not a positive integer.
         """
-        if not isinstance(top_n, int) or top_n < 1:
+        if isinstance(top_n, bool) or not isinstance(top_n, int) or top_n < 1:
             raise ValueError("top_n must be a positive integer")
         recs = []
         for chart_class in self._chart_classes:
